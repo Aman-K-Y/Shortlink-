@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Dashboard — ShortLink</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+</head>
+<body>
+<nav class="navbar">
+    <div class="nav-brand"><a th:href="@{/}" style="color:inherit;text-decoration:none;">⚡ ShortLink</a></div>
+    <div class="nav-links">
+        <span class="nav-email" th:text="${email}"></span>
+        <button onclick="logout()" class="btn-secondary">Logout</button>
+    </div>
+</nav>
+
+<main class="dashboard-main">
+    <div class="dashboard-header">
+        <h1>Your Links</h1>
+        <a th:href="@{/}" class="btn-primary">+ Shorten New URL</a>
+    </div>
+
+    <div th:if="${#lists.isEmpty(urls)}" class="empty-state">
+        <p>You haven't shortened any URLs yet.</p>
+        <a th:href="@{/}" class="btn-primary">Shorten your first URL</a>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(urls)}" class="table-wrapper">
+        <table class="url-table">
+            <thead>
+                <tr>
+                    <th>Short URL</th>
+                    <th>Original URL</th>
+                    <th>Clicks</th>
+                    <th>Created</th>
+                    <th>Expires</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="url : ${urls}">
+                    <td>
+                        <a th:href="${url.shortUrl}" th:text="${url.shortCode}"
+                           target="_blank" class="short-code-link"></a>
+                    </td>
+                    <td class="truncate" th:title="${url.originalUrl}">
+                        <span th:text="${#strings.abbreviate(url.originalUrl, 60)}"></span>
+                    </td>
+                    <td>
+                        <span class="badge" id="clicks-badge"
+                              th:text="'Loading...'"
+                              th:data-code="${url.shortCode}"></span>
+                    </td>
+                    <td th:text="${#temporals.format(url.createdAt, 'dd MMM yyyy')}"></td>
+                    <td th:text="${url.expiryDate != null ? #temporals.format(url.expiryDate, 'dd MMM yyyy') : '—'}"></td>
+                    <td>
+                        <button th:onclick="|deleteUrl('${url.shortCode}')|" class="btn-danger">Delete</button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+
+<footer style="text-align: center; padding: 2rem 0; margin-top: auto; color: #a1a1aa; font-size: 0.9rem;">
+    Developed by <strong>Aman Kumar Yadav</strong> | <a href="https://github.com/Aman-K-Y" target="_blank" style="color: #6366f1; text-decoration: none;">Aman-K-Y</a>
+</footer>
+
+<script>
+    const token = localStorage.getItem('accessToken');
+    if (!token) { window.location.href = '/'; }
+
+    function logout() {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        window.location.href = '/';
+    }
+
+    async function deleteUrl(shortCode) {
+        if (!confirm('Delete short URL: ' + shortCode + '?')) return;
+        const res = await fetch('/api/url/' + shortCode, {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (res.ok || res.status === 204) {
+            location.reload();
+        } else {
+            alert('Failed to delete URL');
+        }
+    }
+
+    // Load live click counts
+    document.querySelectorAll('[data-code]').forEach(async (el) => {
+        const code = el.dataset.code;
+        try {
+            const res  = await fetch('/api/stats/' + code);
+            const data = await res.json();
+            el.textContent = data.clickCount ?? '0';
+        } catch {
+            el.textContent = '—';
+        }
+    });
+</script>
+</body>
+</html>

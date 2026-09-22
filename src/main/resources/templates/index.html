@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity6">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>URL Shortener</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+</head>
+<body>
+<nav class="navbar">
+    <div class="nav-brand">⚡ ShortLink</div>
+    <div class="nav-links">
+        <a th:if="${isAuthenticated}" th:href="@{/dashboard}">Dashboard</a>
+        <span th:if="${isAuthenticated}" class="nav-email" sec:authentication="name"></span>
+        <span th:unless="${isAuthenticated}">
+            <a href="#" onclick="showLoginModal()">Login</a>
+            <a href="#" onclick="showRegisterModal()" class="btn-primary">Sign Up</a>
+        </span>
+    </div>
+</nav>
+
+<main class="hero">
+    <h1 class="hero-title">Shorten Any URL Instantly</h1>
+    <p class="hero-subtitle">Fast, reliable, and free URL shortener with click analytics.</p>
+
+    <div class="shorten-card">
+        <form id="shortenForm" class="shorten-form">
+            <div class="input-group">
+                <input type="url" id="longUrl" name="longUrl"
+                       placeholder="https://your-very-long-url.com/path/to/something"
+                       required class="url-input"/>
+                <input type="text" id="customAlias" name="customAlias"
+                       placeholder="Custom alias (optional)" class="alias-input"/>
+                <input type="number" id="expiryDays" name="expiryDays"
+                       placeholder="Expires in days (0 = never)" min="0" class="days-input"/>
+            </div>
+            <button type="submit" class="btn-shorten">Shorten URL</button>
+        </form>
+
+        <div id="result" class="result-box" style="display:none;">
+            <p>✅ Your short URL:</p>
+            <div class="short-url-row">
+                <a id="shortUrlLink" href="#" target="_blank" class="short-url"></a>
+                <button onclick="copyUrl()" class="btn-copy">Copy</button>
+            </div>
+        </div>
+
+        <div id="error" class="error-box" style="display:none;"></div>
+    </div>
+</main>
+
+<!-- Login Modal -->
+<div id="loginModal" class="modal" style="display:none;">
+    <div class="modal-content">
+        <span class="close" onclick="closeModals()">&times;</span>
+        <h2>Login</h2>
+        <form id="loginForm">
+            <input type="email" id="loginEmail" placeholder="Email" required class="form-input"/>
+            <input type="password" id="loginPassword" placeholder="Password" required class="form-input"/>
+            <button type="submit" class="btn-primary btn-full">Login</button>
+        </form>
+        <p id="loginError" class="form-error"></p>
+    </div>
+</div>
+
+<!-- Register Modal -->
+<div id="registerModal" class="modal" style="display:none;">
+    <div class="modal-content">
+        <span class="close" onclick="closeModals()">&times;</span>
+        <h2>Sign Up</h2>
+        <form id="registerForm">
+            <input type="email" id="regEmail" placeholder="Email" required class="form-input"/>
+            <input type="password" id="regPassword" placeholder="Password (8+ chars)" required
+                   minlength="8" class="form-input"/>
+            <button type="submit" class="btn-primary btn-full">Create Account</button>
+        </form>
+        <p id="registerError" class="form-error"></p>
+    </div>
+</div>
+
+<footer style="text-align: center; padding: 2rem 0; margin-top: auto; color: #a1a1aa; font-size: 0.9rem;">
+    Developed by <strong>Aman Kumar Yadav</strong> | <a href="https://github.com/Aman-K-Y" target="_blank" style="color: #6366f1; text-decoration: none;">Aman-K-Y</a>
+</footer>
+
+<script>
+    const token = localStorage.getItem('accessToken');
+
+    // Shorten form
+    document.getElementById('shortenForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const longUrl    = document.getElementById('longUrl').value;
+        const customAlias = document.getElementById('customAlias').value;
+        const expiryDays = document.getElementById('expiryDays').value;
+
+        const body = { longUrl };
+        if (customAlias) body.customAlias = customAlias;
+        if (expiryDays)  body.expiryDays  = parseInt(expiryDays);
+
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+
+            const res  = await fetch('/api/shorten', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                document.getElementById('result').style.display = 'block';
+                document.getElementById('error').style.display  = 'none';
+                const link = document.getElementById('shortUrlLink');
+                link.href        = data.shortUrl;
+                link.textContent = data.shortUrl;
+            } else {
+                showError(data.message || JSON.stringify(data.fieldErrors));
+            }
+        } catch (err) {
+            showError('Network error. Please try again.');
+        }
+    });
+
+    function copyUrl() {
+        const url = document.getElementById('shortUrlLink').textContent;
+        navigator.clipboard.writeText(url).then(() => alert('Copied to clipboard!'));
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('error');
+        el.textContent = '❌ ' + msg;
+        el.style.display = 'block';
+        document.getElementById('result').style.display = 'none';
+    }
+
+    // Auth modals
+    function showLoginModal()    { document.getElementById('loginModal').style.display = 'flex'; }
+    function showRegisterModal() { document.getElementById('registerModal').style.display = 'flex'; }
+    function closeModals() {
+        document.getElementById('loginModal').style.display    = 'none';
+        document.getElementById('registerModal').style.display = 'none';
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res  = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: document.getElementById('loginEmail').value,
+                password: document.getElementById('loginPassword').value
+            })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            localStorage.setItem('accessToken',  data.accessToken);
+            localStorage.setItem('refreshToken', data.refreshToken);
+            location.reload();
+        } else {
+            document.getElementById('loginError').textContent = data.message || 'Login failed';
+        }
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res  = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: document.getElementById('regEmail').value,
+                password: document.getElementById('regPassword').value
+            })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            localStorage.setItem('accessToken',  data.accessToken);
+            localStorage.setItem('refreshToken', data.refreshToken);
+            location.reload();
+        } else {
+            document.getElementById('registerError').textContent = data.message || 'Registration failed';
+        }
+    });
+</script>
+</body>
+</html>

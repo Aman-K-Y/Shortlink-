@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Error — ShortLink</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+</head>
+<body>
+<nav class="navbar">
+    <div class="nav-brand"><a th:href="@{/}" style="color:inherit;text-decoration:none;">⚡ ShortLink</a></div>
+</nav>
+<main class="hero">
+    <div class="error-page">
+        <h1 class="error-code" th:text="${status}">Error</h1>
+        <p class="error-msg" th:text="${error}">Something went wrong</p>
+        <p th:text="${message}"></p>
+        <a th:href="@{/}" class="btn-primary">Go Home</a>
+    </div>
+</main>
+</body>
+</html>
