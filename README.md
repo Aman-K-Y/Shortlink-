@@ -66,14 +66,5 @@ src/main/java/com/urlshortener/
   └── exception/         # Custom exceptions + global handler
 ```
 
-## Running Tests
-```bash
-mvn test
-```
-> Integration tests require Docker (Testcontainers spins up Postgres automatically).
-
----
-
-<p align="center">
-  <b>Developed by Aman Kumar Yadav | <a href="https://github.com/Aman-K-Y">Aman-K-Y</a></b>
-</p>
+## Live link for this project:
+https://shortlink-production-a6d5.up.railway.app/
