@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -132,6 +133,26 @@ class UrlServiceTest {
             assertThat(response.getExpiryDate()).isNotNull();
             assertThat(response.getExpiryDate()).isAfter(LocalDateTime.now().plusDays(6));
         }
+
+        @Test
+        @DisplayName("should still shorten when Redis is unavailable")
+        void shouldShortenWhenRedisIsUnavailable() {
+            ShortenRequest req = new ShortenRequest();
+            req.setLongUrl("https://example.com");
+
+            when(urlMappingRepository.existsByShortCode(anyString())).thenReturn(false);
+            when(urlMappingRepository.save(any(UrlMapping.class))).thenAnswer(inv -> {
+                UrlMapping m = inv.getArgument(0);
+                m.setCreatedAt(LocalDateTime.now());
+                return m;
+            });
+            doThrow(new RedisConnectionFailureException("Redis unavailable"))
+                    .when(valueOps).set(anyString(), anyString(), anyLong(), eq(TimeUnit.HOURS));
+
+            ShortenResponse response = urlService.shortenUrl(req, null);
+
+            assertThat(response.getShortCode()).isNotBlank();
+        }
     }
 
     // ── resolveUrl ────────────────────────────────────────────────────────
@@ -166,6 +187,23 @@ class UrlServiceTest {
 
             assertThat(result).isEqualTo("https://example.com");
             verify(valueOps).set(eq("url:abc123"), eq("https://example.com"), eq(1L), eq(TimeUnit.HOURS));
+        }
+
+        @Test
+        @DisplayName("should fall back to the database when Redis reads fail")
+        void shouldFallBackToDbWhenRedisFails() {
+            when(valueOps.get("url:abc123"))
+                    .thenThrow(new RedisConnectionFailureException("Redis unavailable"));
+            UrlMapping mapping = UrlMapping.builder()
+                    .shortCode("abc123")
+                    .originalUrl("https://example.com")
+                    .clickCount(0L)
+                    .build();
+            when(urlMappingRepository.findByShortCode("abc123")).thenReturn(Optional.of(mapping));
+
+            String result = urlService.resolveUrl("abc123");
+
+            assertThat(result).isEqualTo("https://example.com");
         }
 
         @Test

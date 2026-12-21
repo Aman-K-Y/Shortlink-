@@ -14,6 +14,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,17 +100,21 @@ public class UrlService {
     public String resolveUrl(String shortCode) {
         // 1. Check Redis cache
         if (redisTemplate != null) {
-            String cached = redisTemplate.opsForValue().get(REDIS_PREFIX + shortCode);
-            if (cached != null) {
-                if (REDIS_NULL_SENTINEL.equals(cached)) {
-                    log.debug("Cache null-hit for code: {}", shortCode);
-                    meterRegistry.counter("urls.not_found").increment();
-                    throw new UrlNotFoundException(shortCode);
+            try {
+                String cached = redisTemplate.opsForValue().get(REDIS_PREFIX + shortCode);
+                if (cached != null) {
+                    if (REDIS_NULL_SENTINEL.equals(cached)) {
+                        log.debug("Cache null-hit for code: {}", shortCode);
+                        meterRegistry.counter("urls.not_found").increment();
+                        throw new UrlNotFoundException(shortCode);
+                    }
+                    log.debug("Cache hit for code: {}", shortCode);
+                    incrementClickAsync(shortCode);
+                    meterRegistry.counter("urls.redirected").increment();
+                    return cached;
                 }
-                log.debug("Cache hit for code: {}", shortCode);
-                incrementClickAsync(shortCode);
-                meterRegistry.counter("urls.redirected").increment();
-                return cached;
+            } catch (DataAccessException e) {
+                log.warn("Redis unavailable while resolving {}: {}", shortCode, e.getMessage());
             }
         }
 
@@ -118,8 +123,12 @@ public class UrlService {
                 .orElseThrow(() -> {
                     // Cache negative result to prevent DB hammering
                     if (redisTemplate != null) {
-                        redisTemplate.opsForValue().set(
-                            REDIS_PREFIX + shortCode, REDIS_NULL_SENTINEL, 5, TimeUnit.MINUTES);
+                        try {
+                            redisTemplate.opsForValue().set(
+                                REDIS_PREFIX + shortCode, REDIS_NULL_SENTINEL, 5, TimeUnit.MINUTES);
+                        } catch (DataAccessException e) {
+                            log.warn("Redis unavailable while caching miss for {}: {}", shortCode, e.getMessage());
+                        }
                     }
                     meterRegistry.counter("urls.not_found").increment();
                     return new UrlNotFoundException(shortCode);
@@ -161,7 +170,11 @@ public class UrlService {
         urlMappingRepository.delete(mapping);
         // Evict from cache
         if (redisTemplate != null) {
-            redisTemplate.delete(REDIS_PREFIX + shortCode);
+            try {
+                redisTemplate.delete(REDIS_PREFIX + shortCode);
+            } catch (DataAccessException e) {
+                log.warn("Redis unavailable while evicting {}: {}", shortCode, e.getMessage());
+            }
         }
         log.info("Deleted URL mapping: {}", shortCode);
     }
@@ -190,8 +203,12 @@ public class UrlService {
 
     private void cacheUrl(String shortCode, String originalUrl) {
         if (redisTemplate != null) {
-            redisTemplate.opsForValue().set(
-                REDIS_PREFIX + shortCode, originalUrl, CACHE_TTL_HOURS, TimeUnit.HOURS);
+            try {
+                redisTemplate.opsForValue().set(
+                    REDIS_PREFIX + shortCode, originalUrl, CACHE_TTL_HOURS, TimeUnit.HOURS);
+            } catch (DataAccessException e) {
+                log.warn("Redis unavailable while caching {}: {}", shortCode, e.getMessage());
+            }
         }
     }
 
@@ -207,7 +224,7 @@ public class UrlService {
     private ShortenResponse toShortenResponse(UrlMapping mapping) {
         return ShortenResponse.builder()
                 .shortCode(mapping.getShortCode())
-                .shortUrl(baseUrl + "/" + mapping.getShortCode())
+                .shortUrl(getBaseUrl() + "/" + mapping.getShortCode())
                 .originalUrl(mapping.getOriginalUrl())
                 .createdAt(mapping.getCreatedAt())
                 .expiryDate(mapping.getExpiryDate())
@@ -217,11 +234,22 @@ public class UrlService {
     private UrlStatsResponse toStatsResponse(UrlMapping mapping) {
         return UrlStatsResponse.builder()
                 .shortCode(mapping.getShortCode())
-                .shortUrl(baseUrl + "/" + mapping.getShortCode())
+                .shortUrl(getBaseUrl() + "/" + mapping.getShortCode())
                 .originalUrl(mapping.getOriginalUrl())
                 .clickCount(mapping.getClickCount())
                 .createdAt(mapping.getCreatedAt())
                 .expiryDate(mapping.getExpiryDate())
                 .build();
+    }
+
+    private String getBaseUrl() {
+        String configuredBaseUrl = baseUrl == null ? "" : baseUrl.trim();
+        if (configuredBaseUrl.isBlank() || configuredBaseUrl.contains("localhost")) {
+            String railwayDomain = System.getenv("RAILWAY_PUBLIC_DOMAIN");
+            if (railwayDomain != null && !railwayDomain.isBlank()) {
+                return "https://" + railwayDomain.trim().replaceAll("/+$", "");
+            }
+        }
+        return configuredBaseUrl.replaceAll("/+$", "");
     }
 }

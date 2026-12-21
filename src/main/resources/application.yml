@@ -3,10 +3,13 @@ spring:
   application:
     name: url-shortener
 
+server:
+  forward-headers-strategy: framework
+
   datasource:
-    url: ${SPRING_DATASOURCE_URL}
-    username: ${SPRING_DATASOURCE_USERNAME}
-    password: ${SPRING_DATASOURCE_PASSWORD}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${PGHOST:localhost}:${PGPORT:5432}/${PGDATABASE:urlshortener}}
+    username: ${SPRING_DATASOURCE_USERNAME:${PGUSER:urluser}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${PGPASSWORD:urlpassword}}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -24,7 +27,7 @@ spring:
 
   data:
     redis:
-      url: ${SPRING_DATA_REDIS_URL}
+      url: ${SPRING_DATA_REDIS_URL:${REDIS_URL:redis://localhost:6379}}
       timeout: 2000ms
 
   cache:
@@ -42,7 +45,7 @@ app:
     secret: "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970"
     expiration-ms: 86400000
     refresh-expiration-ms: 604800000
-  base-url: http://localhost:8080
+  base-url: ${APP_BASE_URL:http://localhost:8080}
   rate-limit:
     anonymous-capacity: 10
     anonymous-refill-minutes: 1
