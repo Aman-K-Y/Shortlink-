@@ -15,11 +15,11 @@ public class ShortenRequest {
     private String longUrl;
 
     /**
-     * Optional custom alias (3–20 alphanumeric chars / hyphens).
+     * Optional custom alias (1–20 alphanumeric chars / hyphens).
      */
     @Pattern(
-        regexp = "^$|^[a-zA-Z0-9-]{3,20}$",
-        message = "Custom alias must be 3–20 alphanumeric characters or hyphens"
+        regexp = "^$|^[a-zA-Z0-9-]{1,20}$",
+        message = "Custom alias must be 1–20 alphanumeric characters or hyphens"
     )
     private String customAlias;
 

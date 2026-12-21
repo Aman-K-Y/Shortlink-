@@ -96,6 +96,25 @@ class UrlControllerH2IntegrationTest {
     }
 
     @Test
+    @Order(17)
+    @DisplayName("POST /api/shorten with 1-char custom alias returns 201 and redirects")
+    void shouldShortenWithSingleCharAlias() throws Exception {
+        ShortenRequest req = new ShortenRequest();
+        req.setLongUrl("https://www.example.com/single-char");
+        req.setCustomAlias("a");
+
+        mockMvc.perform(post("/api/shorten")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shortCode").value("a"));
+
+        mockMvc.perform(get("/a"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://www.example.com/single-char"));
+    }
+
+    @Test
     @Order(3)
     @DisplayName("POST /api/shorten duplicate custom alias returns 409")
     void shouldReturn409OnDuplicateAlias() throws Exception {
