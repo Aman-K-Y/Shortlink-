@@ -67,4 +67,4 @@ src/main/java/com/urlshortener/
 ```
 
 ## Live link for this project:
-https://shortlink-production-54ddfa58.up.railway.app/
+shrtlnk.up.railway.app
