@@ -153,6 +153,52 @@ class UrlServiceTest {
 
             assertThat(response.getShortCode()).isNotBlank();
         }
+
+        @Test
+        @DisplayName("should generate clean domain-based code without numbers")
+        void shouldGenerateDomainBasedCode() {
+            ShortenRequest req = new ShortenRequest();
+            req.setLongUrl("https://railway.com/project/dc013657/service/42b3ff2c");
+
+            when(urlMappingRepository.existsByShortCode(anyString())).thenReturn(false);
+            when(urlMappingRepository.save(any(UrlMapping.class))).thenAnswer(inv -> {
+                UrlMapping m = inv.getArgument(0);
+                m.setCreatedAt(LocalDateTime.now());
+                return m;
+            });
+
+            ShortenResponse response = urlService.shortenUrl(req, null);
+
+            assertThat(response.getShortCode()).matches("^railway-[a-z]$");
+        }
+
+        @Test
+        @DisplayName("should strip www and handle second-level TLDs in generated code")
+        void shouldStripWwwAndHandleSecondLevelTld() {
+            Base62Service base62 = new Base62Service();
+            assertThat(base62.extractDomainSlug("https://www.google.com/search?q=test")).isEqualTo("google");
+            assertThat(base62.extractDomainSlug("https://news.bbc.co.uk/world")).isEqualTo("bbc");
+            assertThat(base62.extractDomainSlug("http://127.0.0.1:8080/test")).isEqualTo("link");
+        }
+
+        @Test
+        @DisplayName("should widen letter suffix when single-letter codes collide")
+        void shouldWidenSuffixOnCollision() {
+            ShortenRequest req = new ShortenRequest();
+            req.setLongUrl("https://railway.com/app");
+
+            when(urlMappingRepository.existsByShortCode(anyString()))
+                    .thenAnswer(inv -> inv.getArgument(0, String.class).length() == "railway-a".length());
+            when(urlMappingRepository.save(any(UrlMapping.class))).thenAnswer(inv -> {
+                UrlMapping m = inv.getArgument(0);
+                m.setCreatedAt(LocalDateTime.now());
+                return m;
+            });
+
+            ShortenResponse response = urlService.shortenUrl(req, null);
+
+            assertThat(response.getShortCode()).matches("^railway-[a-z]{2}$");
+        }
     }
 
     // ── resolveUrl ────────────────────────────────────────────────────────

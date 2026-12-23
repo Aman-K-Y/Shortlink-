@@ -69,8 +69,8 @@ public class UrlService {
             }
             shortCode = request.getCustomAlias();
         } else {
-            // Generate unique random code with retry
-            shortCode = generateUniqueCode();
+            // Generate clean domain-based short code (e.g. railway-x) with retry
+            shortCode = generateUniqueCode(request.getLongUrl());
         }
 
         LocalDateTime expiryDate = null;
@@ -190,15 +190,18 @@ public class UrlService {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private String generateUniqueCode() {
-        for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
-            String code = base62Service.generateRandomCode();
-            if (!urlMappingRepository.existsByShortCode(code)) {
-                return code;
+    private String generateUniqueCode(String longUrl) {
+        String slug = base62Service.extractDomainSlug(longUrl);
+        for (int suffixLength = 1; suffixLength <= 3; suffixLength++) {
+            for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
+                String code = slug + "-" + base62Service.generateRandomLetters(suffixLength);
+                if (!urlMappingRepository.existsByShortCode(code)) {
+                    return code;
+                }
             }
         }
-        // Fall back to longer code after MAX_RETRIES
-        return base62Service.generateRandomCode(8);
+        // Final fallback with longer letter-only suffix to avoid collisions
+        return slug + "-" + base62Service.generateRandomLetters(4);
     }
 
     private void cacheUrl(String shortCode, String originalUrl) {
